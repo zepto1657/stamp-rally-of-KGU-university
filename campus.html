@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>写真スタンプラリー</title>
+<style>
+:root{color-scheme:light;--ink:#10242f;--mute:#55707e;--line:#cfdde4;--bg:#eef4f6;--card:#fff;--main:#0b5c7a;--ok:#17714a;--ng:#b3321f}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP","Yu Gothic UI",sans-serif}
+header{background:var(--main);color:#fff;padding:16px}
+header>*{max-width:760px;margin:0 auto}
+h1{font-size:22px;line-height:1.3}
+header p{font-size:14px;margin:4px auto 0}
+main{max-width:760px;margin:0 auto;padding:12px;display:grid;gap:12px}
+section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
+h2,summary{font-size:17px;font-weight:700;margin:0 0 8px}
+details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;margin:0}
+details summary::before{content:"▶";font-size:12px;margin-right:8px}
+details[open] summary::before{content:"▼"}
+p{margin:0 0 8px}
+.sub{font-size:14px;color:var(--mute)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+button,.btn,input[type=number],select{font:inherit;min-height:44px;border-radius:8px;border:1px solid var(--main);background:#fff;color:var(--main);padding:8px 14px}
+button,.btn{cursor:pointer;font-weight:600;display:inline-flex;align-items:center;justify-content:center}
+.pri{background:var(--main);color:#fff}
+button:disabled,.btn.off{opacity:.4;pointer-events:none}
+button:focus-visible,.btn:focus-within,textarea:focus-visible,summary:focus-visible{outline:3px solid #f0a020;outline-offset:2px}
+.tabs button[aria-pressed=true]{background:var(--main);color:#fff}
+textarea{width:100%;min-height:130px;font:14px/1.5 ui-monospace,Consolas,monospace;border:1px solid var(--line);border-radius:8px;padding:8px;white-space:pre;overflow:auto}
+.hide{position:absolute;width:1px;height:1px;opacity:0}
+.err{color:var(--ng);white-space:pre-line;font-size:14px}
+.bar{height:8px;border-radius:4px;background:var(--line);overflow:hidden;margin:8px 0}
+.bar i{display:block;height:100%;width:0;background:var(--main)}
+#shot{display:block;max-width:100%;max-height:340px;border-radius:8px;margin:8px auto}
+.big{font-size:22px;font-weight:700;line-height:1.35}
+.ok{color:var(--ok)}.ng{color:var(--ng)}
+ul.stamps{list-style:none;margin:0;padding:0;display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+ul.stamps li{border:2px dashed var(--line);border-radius:10px;padding:10px;font-size:14px}
+ul.stamps li b{display:block;font-size:15px;line-height:1.35}
+ul.stamps li.got{border:2px solid var(--ok);background:#eaf6ef}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;font-size:14px;width:100%}
+th,td{border:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+td img{width:96px;border-radius:4px;display:block}
+</style>
+</head>
+<body>
+<header>
+  <h1>写真スタンプラリー</h1>
+  <p>写真から、どの展示の前にいるかを答えます。写真は、端末の外へ送りません。</p>
+</header>
+<main>
+  <section>
+    <div class="row tabs" role="group" aria-label="会場">
+      <button type="button" id="tabG" aria-pressed="true">学内</button>
+      <button type="button" id="tabS" aria-pressed="false">水族館</button>
+      <span class="sub" id="listInfo"></span>
+    </div>
+    <details id="dataBox">
+      <summary>1. 展示シートを貼り付ける</summary>
+      <p class="sub">Excel（データ.xlsx）の「<span class="venue">学内</span>の展示」シートを全部選んでコピーし、下の欄に貼り付けます。1行が、スタンプ1つになります。書き方は、データ_サンプル.xlsx にあります。</p>
+      <textarea id="list" spellcheck="false" aria-label="展示シート"></textarea>
+      <p class="err" id="listErr" role="alert"></p>
+      <div class="row">
+        <button type="button" id="example">サンプルを入れる</button>
+        <button type="button" id="saveHtml">展示を入れたHTMLを保存する</button>
+      </div>
+      <p class="sub">保存したHTMLには、学内と水族館の両方の展示が入ります。スマートフォンで使うときは、保存したHTMLを開きます。</p>
+    </details>
+  </section>
+
+  <section>
+    <h2>2. 読み込む（通信できる場所で）</h2>
+    <button type="button" id="load" class="pri">読み込む</button>
+    <div class="bar"><i id="pbar"></i></div>
+    <p id="status" role="status">最初に約160MBを読み込みます。Wi-Fiのある場所で押してください。</p>
+  </section>
+
+  <section>
+    <h2>3. 写真を試す</h2>
+    <div class="row">
+      <label class="btn pri off" id="camBtn">カメラで撮る<input class="hide" id="cam" type="file" accept="image/*" capture="environment" disabled></label>
+      <label class="btn off" id="pickBtn">保存してある写真を選ぶ<input class="hide" id="pick" type="file" accept="image/*" disabled></label>
+    </div>
+    <div id="out" hidden>
+      <img id="shot" alt="判定した写真">
+      <p class="big" id="answer" aria-live="polite"></p>
+      <p class="sub" id="detail"></p>
+      <p class="sub" id="near"></p>
+    </div>
+  </section>
+
+  <section>
+    <h2>4. スタンプ <span id="count"></span></h2>
+    <ul class="stamps" id="stamps"></ul>
+    <div class="row"><button type="button" id="reset">スタンプを消す</button></div>
+  </section>
+
+  <section>
+    <details id="batchBox">
+      <summary>5. 写真をまとめて調べる（PCで使う）</summary>
+      <p class="sub">たくさんの写真を一度に判定し、正しく答えた枚数を数えます。Excel（データ.xlsx）の「<span class="venue">学内</span>の写真」シートを全部選んでコピーし、下の欄に貼り付けてから、写真をまとめて選びます。写真は、端末の外へ送りません。</p>
+      <textarea id="plist" spellcheck="false" aria-label="写真シート"></textarea>
+      <div class="row">
+        <label class="btn" id="filesBtn">写真をまとめて選ぶ<input class="hide" id="files" type="file" accept="image/*" multiple></label>
+        <label>使い道 <select id="use"><option>検証</option><option>練習</option></select></label>
+        <label>境目の値 <input type="number" id="th" min="0" max="1" step="0.05" value="0.5" style="width:6em"></label>
+      </div>
+      <p class="sub" id="fileInfo">写真は、まだ選んでいません。</p>
+      <p class="err" id="batchErr" role="alert"></p>
+      <div class="row">
+        <button type="button" id="run" class="pri" disabled>調べる</button>
+        <button type="button" id="csv" disabled>結果をCSVで保存する</button>
+      </div>
+      <div id="result"></div>
+      <p class="sub">境目の値は、「3. 写真を試す」でも使います。ふだんは0.5のまま使います。</p>
+    </details>
+  </section>
+</main>
+
+<!-- 貼り付けた展示シートを保存する場所。「展示を入れたHTMLを保存する」で書き換わる -->
+<script type="application/json" id="data">{"g": "展示\t場所\t名前\t英語の名前\tスタンプの名前\t場所を確かめた資料\t確かめた日\n石碑\t正門\t石碑\tlarge natural rock with white Japanese calligraphy\t石碑を見つけた！\t現地で確認\t2026-12-21\nOlive\t9号館1階（食堂の入口）\tOlive\ttall green sign that says \"Olive\" at a cafeteria entrance\tOliveを見つけた！\t現地で確認\t2026-12-21\nSCC\tSCCの入口（南門の近く）\tSCC\tgray wall with silver metal letters \"SCC Science & Culture Center\"\tSCCを見つけた！\t現地で確認\t2026-12-21\n図書館の銘板\t図書館の入口（階段の横の壁）\t図書館の銘板\tbronze plaque with old Chinese characters on a yellow brick wall\t図書館の銘板を見つけた！\t現地で確認\t2026-12-22\n正門の大学名称表示\t正門\t正門の大学名称表示\tglass panel with silver letters \"Kanto Gakuin University\" above a flower bed\t正門の大学名称表示を見つけた！\t現地で確認\t2026-12-21\nセブンイレブン\tSCCの隣（南門の近く）\tセブンイレブン\t7-Eleven convenience store\tセブンイレブンを見つけた！\t現地で確認\t2026-12-21\nタッピング・ポンド\t6号館（オリーブテクノセンター）前\tタッピング・ポンド\tshallow rectangular reflecting pool with stone cubes in front of a glass building\tタッピング・ポンドを見つけた！\t現地で確認\t2026-12-21\nForesight21の看板\tForesight21\tForesight21の看板\tsign that says \"Foresight21\"\tForesight21の看板を見つけた！\t現地で確認\t2026-12-21\nチャペル\tチャペルの正面（階段の上）\tチャペル\twhite chapel building with a large cross and wooden doors above brick steps\tチャペルを見つけた！\t現地で確認\t2026-12-22\nミッキーの看板\t2号館1階（ミッキーの入口のガラス戸）\tミッキーの看板\torange oval logo with white Japanese letters on a bakery's glass door\tミッキーの看板を見つけた！\t現地で確認\t2026-12-22", "s": "展示\t場所\t名前\t英語の名前\tスタンプの名前\t場所を確かめた資料\t確かめた日\nチンアナゴの水槽\t1F LABO1（館内マップ1）\tチンアナゴ\tspotted garden eel\tチンアナゴに会えた\t公式の館内マップ（アクアミュージアム）\t2026-12-21\nアザラシの水槽\t1F LABO3（館内マップ4〜7）\tアザラシ\tseal\tアザラシに会えた\t公式の館内マップ（アクアミュージアム）\t2026-12-21\nセイウチの水槽\t1F LABO4（館内マップ8〜10）\tセイウチ\twalrus\tセイウチに会えた\t公式の館内マップ（アクアミュージアム）\t2026-12-21\nペンギンの水槽\t1F LABO4（館内マップ8〜10）\tペンギン\tpenguin\tペンギンに会えた\t公式の館内マップ（アクアミュージアム）\t2026-12-21\nマイワシの大水槽\t1F LABO5（館内マップ11・12）\tマイワシの大群\tschool of sardines\tマイワシの大群に会えた\t公式の館内マップ（アクアミュージアム）\t2026-12-21\nタカアシガニの水槽\t3F LABO7（館内マップ14）\tタカアシガニ\tJapanese spider crab\tタカアシガニに会えた\t公式の館内マップ（アクアミュージアム）\t2026-12-21\nオオグソクムシの水槽\t3F LABO7（館内マップ14）\tオオグソクムシ\tgiant isopod\tオオグソクムシに会えた\t公式の館内マップ（アクアミュージアム）\t2026-12-21\nトビエイの水槽\t3F LABO8（館内マップ15）\tトビエイ\teagle ray\tトビエイに会えた\t公式の館内マップ（アクアミュージアム）\t2026-12-21\nミズクラゲの水槽\t3F LABO9（館内マップ16）\tミズクラゲ\tmoon jellyfish\tミズクラゲに会えた\t公式の館内マップ（アクアミュージアム）\t2026-12-21\nアオウミガメの水槽\t3F LABO10（館内マップ17・18）\tアオウミガメ\tgreen sea turtle\tアオウミガメに会えた\t公式の館内マップ（アクアミュージアム）\t2026-12-21"}</script>
+
+<script type="module">
+// 保存用に、書き換える前のHTMLを覚えておく
+const SOURCE = '<!DOCTYPE html>\n' + document.documentElement.outerHTML.replace(/\s*<\/body>\s*<\/html>$/, '\n</body>\n</html>\n');
+
+const LIB = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1';
+const MODEL = 'Xenova/clip-vit-base-patch32';
+const SENTENCES = ['a photo of a {}.', 'a close-up photo of a {}.', 'a photo of a {} taken with a smartphone.'];
+// 展示以外の名前。一番近い名前が次のどれかだったときは「分からない」と答える
+const OTHERS = ['person', 'crowd of people', 'corridor', 'floor', 'building', 'wall', 'sky', 'tree', 'food', 'empty aquarium tank'];
+// データ_サンプル.xlsx の展示シートと同じ内容
+const EXAMPLE = {
+  g: '展示\t場所\t名前\t英語の名前\tスタンプの名前\n石碑\t1号館前\t石碑\tstone monument\t石碑を見つけた\n掲示板\t食堂前\t掲示板\tbulletin board\t掲示板を見つけた\n自動販売機\t中庭\t自動販売機\tvending machine\tひと休み',
+  s: '展示\t場所\t名前\t英語の名前\tスタンプの名前\nクマノミの水槽\t3階\tクマノミ\tclownfish\tクマノミ発見\nペンギンの水槽\t2階\tペンギン\tpenguin\tペンギンに会えた\nウミガメの水槽\t1階\tウミガメ\tsea turtle\tウミガメに会えた',
+};
+const SET_NAME = { g: '学内', s: '水族館' };
+const isPhone = /iPhone|iPad|Android/i.test(navigator.userAgent);
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const status = t => { $('status').textContent = t; };
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch {} },
+};
+
+// ---------- 展示シート ----------
+const embedded = JSON.parse($('data').textContent);
+let h = 0;
+for (const c of embedded.g + '\u0000' + embedded.s) h = (h * 31 + c.charCodeAt(0)) | 0;
+const KEY = `h3-stamp2:${h}:`;
+const text = { g: store.get(KEY + 'g') ?? embedded.g, s: store.get(KEY + 's') ?? embedded.s };
+let cur = store.get(KEY + 'set') === 's' ? 's' : 'g';
+if (!text[cur].trim() && text[cur === 'g' ? 's' : 'g'].trim()) cur = cur === 'g' ? 's' : 'g';
+
+// Excelからコピーした表（タブ区切り、" で囲まれた欄もある）を読む
+function parseTable(src) {
+  const rows = [[]];
+  let cell = '', q = false;
+  const t = src.replace(/\r\n?/g, '\n');
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    if (q) { if (c === '"') { if (t[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c; }
+    else if (c === '"' && cell === '') q = true;
+    else if (c === '\t' || c === '\n') { rows.at(-1).push(cell); cell = ''; if (c === '\n') rows.push([]); }
+    else cell += c;
+  }
+  rows.at(-1).push(cell);
+  return rows.map((r, i) => ({ no: i + 1, c: r.map(x => x.replace(/\s+/g, ' ').trim()) })).filter(r => r.c.some(Boolean));
+}
+
+function readList(set) {
+  const rows = parseTable(text[set]), errors = [], items = [], place = {}, english = {};
+  if (rows[0]?.c[0] === '展示') rows.shift();
+  for (const { no, c } of rows) {
+    const [ex, at, name, en, stamp] = c;
+    if (!ex || !at || !name || !en) { errors.push(`${no}行目：展示、場所、名前、英語の名前のどれかが空です。4つの欄を、Excelの別々の列に書いてください。`); continue; }
+    if (/[^\x20-\x7e]/.test(en)) errors.push(`${no}行目：英語の名前に、英語以外の文字があります（${en}）。`);
+    if (place[ex]) errors.push(`${no}行目：展示「${ex}」が、${place[ex]}行目にもあります。`);
+    const e = en.toLowerCase();
+    if (english[e]) errors.push(`${no}行目：英語の名前「${en}」が、${english[e]}行目にもあります。1か所にしかない物を選んでください。`);
+    place[ex] ??= no; english[e] ??= no;
+    items.push({ ex, at, name, en, stamp: stamp || ex });
+  }
+  return { items, errors };
+}
+
+let list = readList(cur);
+const others = () => { const mine = new Set(list.items.map(x => x.en.toLowerCase())); return OTHERS.filter(o => !mine.has(o)); };
+
+function showList() {
+  list = readList(cur);
+  document.querySelectorAll('.venue').forEach(e => { e.textContent = SET_NAME[cur]; });
+  $('tabG').setAttribute('aria-pressed', cur === 'g');
+  $('tabS').setAttribute('aria-pressed', cur === 's');
+  if ($('list').value !== text[cur]) $('list').value = text[cur];
+  $('listInfo').textContent = list.items.length ? `展示 ${list.items.length} か所` : '展示シートが、まだ貼り付けられていません';
+  $('listErr').textContent = list.errors.join('\n');
+  showStamps();
+  refresh();
+}
+function setText(v) { text[cur] = v; store.set(KEY + cur, v); showList(); }
+function choose(set) { cur = set; store.set(KEY + 'set', set); $('out').hidden = true; clearResult(); showList(); }
+
+$('tabG').addEventListener('click', () => choose('g'));
+$('tabS').addEventListener('click', () => choose('s'));
+$('list').addEventListener('input', () => { clearResult(); setText($('list').value); });
+$('example').addEventListener('click', () => {
+  if (text[cur].trim() && !confirm('今の内容を消して、サンプルを入れますか？')) return;
+  clearResult(); setText(EXAMPLE[cur]);
+});
+$('saveHtml').addEventListener('click', () => {
+  const bad = ['g', 's'].filter(s => readList(s).errors.length);
+  if (bad.length) { alert(`${bad.map(s => SET_NAME[s]).join('と')}の展示シートに書き間違いがあります。直してから保存してください。`); return; }
+  const json = JSON.stringify(text).replace(/</g, '\\u003c');
+  const html = SOURCE.replace(/(<script type="application\/json" id="data">)[\s\S]*?(<\/script>)/, (_, a, b) => a + json + b);
+  download('stamp_展示入り.html', html, 'text/html');
+});
+
+function download(name, body, type) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([body], { type }));
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+// ---------- AIのモデル ----------
+let T = null, textSide = null, vision = null, busy = false, tries = 0;
+const vec = new Map();   // 英語の名前 → 写真と比べるための数値
+
+const norm = v => { let s = 0; for (const x of v) s += x * x; s = Math.sqrt(s) || 1; return Float32Array.from(v, x => x / s); };
+const needed = () => { const l = ['g', 's'].flatMap(s => readList(s).items.map(x => x.en)); return [...new Set([...l, ...OTHERS])].filter(e => !vec.has(e)); };
+const ready = () => !!vision && list.items.length > 0 && !list.errors.length && [...list.items.map(x => x.en), ...others()].every(e => vec.has(e));
+
+async function library() {
+  if (T) return T;
+  T = await import(LIB + (tries++ ? `?retry=${tries}` : ''));
+  T.env.allowLocalModels = false;
+  try { await caches.open('h3-probe'); } catch { T.env.useBrowserCache = false; }
+  return T;
+}
+
+function progress() {
+  const f = {};
+  return p => {
+    if (p.status !== 'progress' || !p.file) return;
+    f[p.file] = [p.loaded || 0, p.total || 0];
+    const l = Object.values(f).reduce((a, x) => a + x[0], 0), t = Object.values(f).reduce((a, x) => a + x[1], 0);
+    if (t) $('pbar').style.width = (100 * l / t).toFixed(1) + '%';
+    status(`読み込み中… ${(l / 1e6).toFixed(0)} / ${(t / 1e6).toFixed(0)} MB`);
+  };
+}
+
+async function encodeNames(names) {
+  for (let i = 0; i < names.length; i++) {
+    status(`名前を準備中… ${i + 1} / ${names.length}`);
+    const input = textSide.tokenizer(SENTENCES.map(s => s.replace('{}', names[i])), { padding: true, truncation: true });
+    const { text_embeds: e } = await textSide.net(input);
+    const d = e.dims[1], sum = new Float32Array(d);
+    for (let k = 0; k < SENTENCES.length; k++) norm(e.data.slice(k * d, (k + 1) * d)).forEach((x, j) => { sum[j] += x; });
+    vec.set(names[i], norm(sum));
+  }
+}
+
+$('load').addEventListener('click', async () => {
+  if (busy) return;
+  if (!list.items.length) { status('先に、展示シートを貼り付けてください。'); $('dataBox').open = true; return; }
+  if (list.errors.length) { status('展示シートに書き間違いがあります。直してから押してください。'); $('dataBox').open = true; return; }
+  busy = true; refresh();
+  try {
+    status('準備中…');
+    const t = await library(), opt = { dtype: 'q8', device: 'wasm', progress_callback: progress() };
+    const names = needed();
+    if (names.length) {
+      textSide ??= { tokenizer: await t.AutoTokenizer.from_pretrained(MODEL), net: await t.CLIPTextModelWithProjection.from_pretrained(MODEL, opt) };
+      await encodeNames(names);
+      // スマートフォンではメモリを空けるため、使い終わった文字用のモデルを片付ける
+      if (isPhone) { await textSide.net.dispose(); textSide = null; }
+    }
+    if (!vision) {
+      const v = { processor: await t.AutoProcessor.from_pretrained(MODEL), net: await t.CLIPVisionModelWithProjection.from_pretrained(MODEL, opt) };
+      status('試しに判定しています…');
+      const c = document.createElement('canvas');
+      c.width = c.height = 224; c.getContext('2d').fillRect(0, 0, 224, 224);
+      await encodePhoto(v, await new Promise(r => c.toBlob(r, 'image/jpeg')));
+      vision = v;
+    }
+    $('pbar').style.width = '100%';
+  } catch (e) {
+    console.error(e);
+    status(`読み込めませんでした。通信できる場所で、もう一度押してください。（${e?.message || e}）`);
+    busy = false; refresh(true); return;
+  }
+  busy = false; refresh();
+});
+
+function refresh(keepStatus) {
+  const ok = ready() && !busy;
+  for (const i of ['cam', 'pick']) { $(i).disabled = !ok; $(i + 'Btn').classList.toggle('off', !ok); }
+  $('load').disabled = busy || ready();
+  $('run').disabled = !ok || !photos.length;
+  if (busy || keepStatus) return;
+  if (ready()) status('準備できました。ページを開いたままなら、通信なしで使えます。');
+  else if (vision) status(list.errors.length || !list.items.length ? '展示シートを直してください。' : '展示が変わりました。通信できる場所で、もう一度「読み込む」を押してください。');
+  else status('最初に約160MBを読み込みます。Wi-Fiのある場所で「読み込む」を押してください。');
+}
+
+// ---------- 写真の判定 ----------
+function shrink(file) {
+  return new Promise((res, rej) => {
+    const img = new Image(), src = URL.createObjectURL(file), done = () => URL.revokeObjectURL(src);
+    img.onload = () => {
+      const s = Math.min(1, 512 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(img.naturalWidth * s)); c.height = Math.max(1, Math.round(img.naturalHeight * s));
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); done();
+      c.toBlob(b => b ? res(b) : rej(new Error('写真を変換できません')), 'image/jpeg', 0.92);
+    };
+    img.onerror = () => { done(); rej(new Error('写真を読めません。JPEGかPNGの写真を使ってください')); };
+    img.src = src;
+  });
+}
+
+async function encodePhoto(v, blob) {
+  const { image_embeds } = await v.net(await v.processor(await T.RawImage.fromBlob(blob)));
+  return norm(image_embeds.data);
+}
+
+function threshold() { const v = parseFloat($('th').value); return v >= 0 && v <= 1 ? v : 0.5; }
+
+function judge(v) {
+  const c = [...list.items, ...others().map(en => ({ ex: null, name: '展示以外', en }))];
+  const z = c.map(x => { const e = vec.get(x.en); let s = 0; for (let j = 0; j < v.length; j++) s += e[j] * v[j]; return 100 * s; });
+  const m = Math.max(...z), p = z.map(x => Math.exp(x - m)), sum = p.reduce((a, b) => a + b, 0);
+  const near = c.map((x, i) => ({ ...x, p: p[i] / sum })).sort((a, b) => b.p - a.p);
+  const top = near[0], known = !!top.ex && top.p >= threshold();
+  return { known, ex: known ? top.ex : null, at: top.at, stamp: top.stamp, name: top.name, en: top.en, conf: top.p, near: near.slice(0, 3) };
+}
+
+async function judgeFile(file) {
+  const t0 = performance.now(), blob = await shrink(file), r = judge(await encodePhoto(vision, blob));
+  return { ...r, blob, ms: performance.now() - t0 };
+}
+
+let shotUrl = null;
+async function tryPhoto(file) {
+  if (!file || busy || !ready()) return;
+  busy = true; refresh(); status('判定中…');
+  try {
+    const r = await judgeFile(file);
+    if (shotUrl) URL.revokeObjectURL(shotUrl);
+    $('shot').src = shotUrl = URL.createObjectURL(r.blob);
+    const net = navigator.onLine ? '' : '、通信なし';
+    if (r.known) {
+      const s = stamps(), isNew = !s[r.ex];
+      if (isNew) { s[r.ex] = new Date().toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' }); store.set(KEY + 'stamps:' + cur, JSON.stringify(memory[cur] = s)); }
+      $('answer').className = 'big ok';
+      $('answer').textContent = `${r.ex}（${r.at}）`;
+      $('detail').textContent = `${r.name}。「${r.stamp}」のスタンプ${isNew ? 'を押しました。' : 'は獲得済みです。'}（確からしさ ${r.conf.toFixed(2)}、${(r.ms / 1000).toFixed(1)}秒${net}）`;
+    } else {
+      $('answer').className = 'big ng';
+      $('answer').textContent = '分かりませんでした';
+      $('detail').textContent = `展示に近づいて、真ん中に大きく写してください。（${(r.ms / 1000).toFixed(1)}秒${net}）`;
+    }
+    $('near').textContent = '近い名前：' + r.near.map(x => `${x.ex ? x.name : '展示以外'}（${x.en}）${x.p.toFixed(2)}`).join('、');
+    $('out').hidden = false;
+    showStamps();
+    busy = false; refresh();
+  } catch (e) {
+    console.error(e);
+    busy = false; refresh();
+    status(`判定できませんでした。もう一度試してください。（${e?.message || e}）`);
+  }
+}
+for (const i of ['cam', 'pick']) $(i).addEventListener('change', e => { const f = e.target.files[0]; tryPhoto(f); e.target.value = ''; });
+
+// ---------- スタンプ ----------
+const memory = {};
+function stamps() {
+  if (!memory[cur]) { try { memory[cur] = JSON.parse(store.get(KEY + 'stamps:' + cur)) || {}; } catch { memory[cur] = {}; } }
+  return memory[cur];
+}
+function showStamps() {
+  const s = stamps();
+  $('stamps').innerHTML = list.items.map(x => `<li class="${s[x.ex] ? 'got' : ''}">${x.stamp === x.ex ? `<b>${esc(x.ex)}（${esc(x.at)}）</b>` : `<b>${esc(x.stamp)}</b>${esc(x.ex)}（${esc(x.at)}）<br>`}${s[x.ex] ? `<span class="ok">獲得（${esc(s[x.ex])}）</span>` : `撮る物：${esc(x.name)}`}</li>`).join('');
+  $('count').textContent = list.items.length ? `${list.items.filter(x => s[x.ex]).length} / ${list.items.length}` : '';
+}
+$('reset').addEventListener('click', () => {
+  if (!confirm(`${SET_NAME[cur]}のスタンプを、すべて消しますか？`)) return;
+  memory[cur] = {}; store.set(KEY + 'stamps:' + cur, '{}'); showStamps();
+});
+
+// ---------- まとめて調べる ----------
+let photos = [], csvText = '', thumbs = [];
+const keyOf = s => s.normalize('NFC').toLowerCase();
+function clearResult() { $('result').innerHTML = ''; $('batchErr').textContent = ''; $('csv').disabled = true; thumbs.forEach(u => URL.revokeObjectURL(u)); thumbs = []; }
+$('files').addEventListener('change', e => { photos = [...e.target.files]; $('fileInfo').textContent = photos.length ? `写真 ${photos.length} 枚を選びました。` : '写真は、まだ選んでいません。'; clearResult(); refresh(); });
+for (const i of ['plist', 'use', 'th']) $(i).addEventListener('input', clearResult);
+
+$('run').addEventListener('click', async () => {
+  clearResult();
+  const rows = parseTable($('plist').value), use = $('use').value, errors = [], seen = {}, plan = [];
+  if (rows[0]?.c[0] === 'ファイル名') rows.shift();
+  const known = new Set(list.items.map(x => x.ex)), byName = new Map(photos.map(f => [keyOf(f.name), f]));
+  for (const { no, c } of rows) {
+    const [file, ex, u] = c;
+    if (!file || !ex || !u) { errors.push(`${no}行目：ファイル名、正しい展示、使い道のどれかが空です。`); continue; }
+    if (!['検証', '練習'].includes(u)) errors.push(`${no}行目：使い道「${u}」は使えません。「検証」か「練習」と書いてください。`);
+    if (seen[keyOf(file)]) errors.push(`${no}行目：ファイル名「${file}」が、${seen[keyOf(file)]}行目にもあります。`);
+    seen[keyOf(file)] = no;
+    if (!known.has(ex)) errors.push(`${no}行目：展示「${ex}」が、${SET_NAME[cur]}の展示シートにありません。`);
+    if (u === use) plan.push({ file, ex });
+  }
+  if (!rows.length) errors.push('写真シートが貼り付けられていません。');
+  else if (!plan.length && !errors.length) errors.push(`使い道が「${use}」の写真が、写真シートにありません。`);
+  if (errors.length) { $('batchErr').textContent = errors.join('\n'); return; }
+
+  const missing = plan.filter(p => !byName.has(keyOf(p.file))).map(p => p.file);
+  const extra = photos.filter(f => !seen[keyOf(f.name)]).map(f => f.name);
+  const todo = plan.filter(p => byName.has(keyOf(p.file))), done = [], failed = [], th = threshold(), set = cur;
+  busy = true; refresh();
+  for (const x of document.querySelectorAll('.tabs button, #list, #example, #plist, #files, #use, #th')) x.disabled = true;
+  for (let i = 0; i < todo.length; i++) {
+    status(`調べています… ${i + 1} / ${todo.length}`);
+    $('pbar').style.width = (100 * (i + 1) / todo.length) + '%';
+    try { const r = await judgeFile(byName.get(keyOf(todo[i].file))); done.push({ ...todo[i], r, res: !r.known ? '分からない' : r.ex === todo[i].ex ? '正しい展示' : '違う展示' }); }
+    catch (e) { console.error(e); failed.push(todo[i].file); }
+  }
+  for (const x of document.querySelectorAll('.tabs button, #list, #example, #plist, #files, #use, #th')) x.disabled = false;
+  busy = false; refresh();
+
+  const n = k => done.filter(d => d.res === k).length, wrong = done.filter(d => d.res !== '正しい展示');
+  let out = `<div class="scroll"><table><tr><th>会場</th><th>展示の数</th><th>写真の枚数</th><th>正しい展示</th><th>違う展示</th><th>分からない</th></tr><tr><td>${SET_NAME[set]}（${esc(use)}）</td><td class="n">${new Set(done.map(d => d.ex)).size}</td><td class="n">${done.length}</td><td class="n">${n('正しい展示')}</td><td class="n">${n('違う展示')}</td><td class="n">${n('分からない')}</td></tr></table></div>`;
+  for (const [t, a] of [['写真シートにあるのに、選ばれていない写真', missing], ['選んだのに、写真シートにない写真', extra], ['読めなかった写真', failed]])
+    if (a.length) out += `<p class="err">${t}（${a.length}枚）：${a.map(esc).join('、')}</p>`;
+  if (wrong.length) {
+    out += '<h2 style="margin-top:12px">間違えた写真</h2><div class="scroll"><table><tr><th>写真</th><th>正しい展示</th><th>答え</th><th>近い名前</th></tr>' + wrong.map(d => {
+      const u = URL.createObjectURL(d.r.blob); thumbs.push(u);
+      return `<tr><td><img src="${u}" alt="">${esc(d.file)}</td><td>${esc(d.ex)}</td><td>${esc(d.r.ex ?? '分からない')}</td><td>${d.r.near.map(x => `${esc(x.ex ? x.name : '展示以外')}（${esc(x.en)}）${x.p.toFixed(2)}`).join('<br>')}</td></tr>`;
+    }).join('') + '</table></div>';
+  }
+  $('result').innerHTML = out;
+  const q = s => `"${String(s).replace(/"/g, '""')}"`;
+  csvText = '\ufeff' + [['会場', 'ファイル名', '使い道', '正しい展示', '答えた展示', '結果', '一番近い名前', '確からしさ', '境目の値', '判定にかかった時間（ミリ秒）'],
+    ...done.map(d => [SET_NAME[set], d.file, use, d.ex, d.r.ex ?? '分からない', d.res, d.r.en, d.r.conf.toFixed(4), th, Math.round(d.r.ms)]),
+    ...missing.map(f => [SET_NAME[set], f, use, '', '', '選ばれていない', '', '', th, '']),
+    ...failed.map(f => [SET_NAME[set], f, use, '', '', '読めなかった', '', '', th, ''])].map(r => r.map(q).join(',')).join('\r\n');
+  $('csv').disabled = false;
+});
+$('csv').addEventListener('click', () => download(`結果_${SET_NAME[cur]}_${$('use').value}.csv`, csvText, 'text/csv'));
+
+$('dataBox').open = !text[cur].trim();
+$('batchBox').open = !isPhone;
+showList();
+</script>
+</body>
+</html>
