@@ -397,6 +397,7 @@ $('reset').addEventListener('click', () => {
 // ---------- まとめて調べる ----------
 let photos = [], csvText = '', thumbs = [];
 const keyOf = s => s.normalize('NFC').toLowerCase();
+const NONE = '登録なし'; // 展示シートにない物を撮った写真。分からないと答えれば正しい動き
 function clearResult() { $('result').innerHTML = ''; $('batchErr').textContent = ''; $('csv').disabled = true; thumbs.forEach(u => URL.revokeObjectURL(u)); thumbs = []; }
 $('files').addEventListener('change', e => { photos = [...e.target.files]; $('fileInfo').textContent = photos.length ? `写真 ${photos.length} 枚を選びました。` : '写真は、まだ選んでいません。'; clearResult(); refresh(); });
 for (const i of ['plist', 'use', 'th']) $(i).addEventListener('input', clearResult);
@@ -412,7 +413,7 @@ $('run').addEventListener('click', async () => {
     if (!['検証', '練習'].includes(u)) errors.push(`${no}行目：使い道「${u}」は使えません。「検証」か「練習」と書いてください。`);
     if (seen[keyOf(file)]) errors.push(`${no}行目：ファイル名「${file}」が、${seen[keyOf(file)]}行目にもあります。`);
     seen[keyOf(file)] = no;
-    if (!known.has(ex)) errors.push(`${no}行目：展示「${ex}」が、${SET_NAME[cur]}の展示シートにありません。`);
+    if (!known.has(ex) && ex !== NONE) errors.push(`${no}行目：展示「${ex}」が、${SET_NAME[cur]}の展示シートにありません。`);
     if (u === use) plan.push({ file, ex });
   }
   if (!rows.length) errors.push('写真シートが貼り付けられていません。');
@@ -427,14 +428,14 @@ $('run').addEventListener('click', async () => {
   for (let i = 0; i < todo.length; i++) {
     status(`調べています… ${i + 1} / ${todo.length}`);
     $('pbar').style.width = (100 * (i + 1) / todo.length) + '%';
-    try { const r = await judgeFile(byName.get(keyOf(todo[i].file))); done.push({ ...todo[i], r, res: !r.known ? '分からない' : r.ex === todo[i].ex ? '正しい展示' : '違う展示' }); }
+    try { const r = await judgeFile(byName.get(keyOf(todo[i].file))); done.push({ ...todo[i], r, res: todo[i].ex === NONE ? (r.known ? '登録なしにスタンプ' : '登録なしで保留') : !r.known ? '分からない' : r.ex === todo[i].ex ? '正しい展示' : '違う展示' }); }
     catch (e) { console.error(e); failed.push(todo[i].file); }
   }
   for (const x of document.querySelectorAll('.tabs button, #list, #example, #plist, #files, #use, #th')) x.disabled = false;
   busy = false; refresh();
 
-  const n = k => done.filter(d => d.res === k).length, wrong = done.filter(d => d.res !== '正しい展示');
-  let out = `<div class="scroll"><table><tr><th>会場</th><th>展示の数</th><th>写真の枚数</th><th>正しい展示</th><th>違う展示</th><th>分からない</th></tr><tr><td>${SET_NAME[set]}（${esc(use)}）</td><td class="n">${new Set(done.map(d => d.ex)).size}</td><td class="n">${done.length}</td><td class="n">${n('正しい展示')}</td><td class="n">${n('違う展示')}</td><td class="n">${n('分からない')}</td></tr></table></div>`;
+  const n = k => done.filter(d => d.res === k).length, wrong = done.filter(d => d.res !== '正しい展示' && d.res !== '登録なしで保留'), reg = done.filter(d => d.ex !== NONE);
+  let out = `<div class="scroll"><table><tr><th>会場</th><th>展示の数</th><th>写真の枚数</th><th>正しい展示</th><th>違う展示</th><th>分からない</th><th>登録なしの写真</th><th>登録なしにスタンプ</th><th>登録なしで保留</th></tr><tr><td>${SET_NAME[set]}（${esc(use)}）</td><td class="n">${new Set(reg.map(d => d.ex)).size}</td><td class="n">${reg.length}</td><td class="n">${n('正しい展示')}</td><td class="n">${n('違う展示')}</td><td class="n">${n('分からない')}</td><td class="n">${done.length - reg.length}</td><td class="n">${n('登録なしにスタンプ')}</td><td class="n">${n('登録なしで保留')}</td></tr></table></div>`;
   for (const [t, a] of [['写真シートにあるのに、選ばれていない写真', missing], ['選んだのに、写真シートにない写真', extra], ['読めなかった写真', failed]])
     if (a.length) out += `<p class="err">${t}（${a.length}枚）：${a.map(esc).join('、')}</p>`;
   if (wrong.length) {
