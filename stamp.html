@@ -338,7 +338,9 @@ function judge(v) {
   const m = Math.max(...z), p = z.map(x => Math.exp(x - m)), sum = p.reduce((a, b) => a + b, 0);
   const near = c.map((x, i) => ({ ...x, p: p[i] / sum })).sort((a, b) => b.p - a.p);
   const top = near[0], known = !!top.ex && top.p >= threshold();
-  return { known, ex: known ? top.ex : null, at: top.at, stamp: top.stamp, name: top.name, en: top.en, conf: top.p, near: near.slice(0, 3) };
+  return { known, ex: known ? top.ex : null, at: top.at, stamp: top.stamp, name: top.name, en: top.en, conf: top.p, near: near.slice(0, 3),
+    // 候補ごとの値（softmaxの前）。候補を減らしたときの結果を、あとから計算し直すために残す
+    scores: Object.fromEntries(c.map((x, i) => [x.en, +z[i].toFixed(3)])) };
 }
 
 async function judgeFile(file) {
@@ -446,8 +448,8 @@ $('run').addEventListener('click', async () => {
   }
   $('result').innerHTML = out;
   const q = s => `"${String(s).replace(/"/g, '""')}"`;
-  csvText = '\ufeff' + [['会場', 'ファイル名', '使い道', '正しい展示', '答えた展示', '結果', '一番近い名前', '確からしさ', '境目の値', '判定にかかった時間（ミリ秒）'],
-    ...done.map(d => [SET_NAME[set], d.file, use, d.ex, d.r.ex ?? '分からない', d.res, d.r.en, d.r.conf.toFixed(4), th, Math.round(d.r.ms)]),
+  csvText = '\ufeff' + [['会場', 'ファイル名', '使い道', '正しい展示', '答えた展示', '結果', '一番近い名前', '確からしさ', '境目の値', '判定にかかった時間（ミリ秒）', '候補ごとの値（JSON）'],
+    ...done.map(d => [SET_NAME[set], d.file, use, d.ex, d.r.ex ?? '分からない', d.res, d.r.en, d.r.conf.toFixed(4), th, Math.round(d.r.ms), JSON.stringify(d.r.scores)]),
     ...missing.map(f => [SET_NAME[set], f, use, '', '', '選ばれていない', '', '', th, '']),
     ...failed.map(f => [SET_NAME[set], f, use, '', '', '読めなかった', '', '', th, ''])].map(r => r.map(q).join(',')).join('\r\n');
   $('csv').disabled = false;
